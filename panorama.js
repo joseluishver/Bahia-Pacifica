@@ -133,10 +133,21 @@
       upload(image);
       ready=true;
       reset();
-      link.href=sourceUrl(id);
-      link.download='Bahia-Pacifica-'+id+'-360.jpg';
+      link.href=sourceUrl(id+'-4k');
+      link.download='Bahia-Pacifica-'+id+'-360-4k.jpg';
       link.hidden=false;
       byId('sceneLabel').textContent=label;
+      // Keep the preview interactive while the selected full-resolution texture loads.
+      if (gl && gl.getParameter(gl.MAX_TEXTURE_SIZE) >= 4096) {
+        const highResolution = new Image();
+        highResolution.onload = () => {
+          if (request !== generation) return;
+          upload(highResolution);
+          paint();
+          byId('sceneLabel').textContent = label + ' · 4K';
+        };
+        highResolution.src = link.href;
+      }
     }catch{if(request===generation)byId('sceneLabel').textContent='Error al cargar. Vuelve a elegir esta vista.';}
   }
   function zoom(amount){fov=clamp(fov+amount,35,100);paint();}
