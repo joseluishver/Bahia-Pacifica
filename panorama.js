@@ -12,32 +12,19 @@
   const radians = Math.PI / 180;
   let yaw, pitch, fov, selected = 0, frame = 0, ready = false;
   let draw, upload;
-  const sourceUrl = id => 'assets/360/DJI_' + id + '.JPG';
-
-  // Grade at source resolution. The mask targets warm earth and olive midtones below the horizon.
-  function prepare(image, bright) {
-    const buffer = document.createElement('canvas');
-    buffer.width = image.naturalWidth;
-    buffer.height = image.naturalHeight;
-    const ctx = buffer.getContext('2d');
-    ctx.drawImage(image, 0, 0);
-    const pixels = ctx.getImageData(0, 0, buffer.width, buffer.height);
-    const data = pixels.data;
-    for (let y = 0, i = 0; y < buffer.height; y++) {
-      const ground = clamp((y / buffer.height - 0.46) * 28, 0, 1);
-      for (let x = 0; x < buffer.width; x++, i += 4) {
-        const r = data[i], g = data[i+1], b = data[i+2];
-        const lum = (0.213*r + 0.715*g + 0.072*b) / 255;
-        const warmth = ground * clamp((r-b-5)/30, 0, 1) * clamp((g-b-2)/16, 0, 1)
-          * clamp((r-g+7)/15, 0, 1) * clamp((0.94-lum)*6, 0, 1);
-        const gain = 1 - (bright ? 0.115 : 0.065) * lum * lum;
-        data[i] = (r-11*warmth)*gain;
-        data[i+1] = (g+6*warmth)*gain;
-        data[i+2] = (b-3*warmth)*gain;
-      }
+  const sourceUrl = id => 'assets/360/rapel-' + id + '.jpg';
+  const loads = new Map();
+  function loadScene(id) {
+    if (!loads.has(id)) {
+      const image = new Image();
+      const loaded = new Promise((resolve, reject) => {
+        image.onload = () => resolve(image);
+        image.onerror = () => { loads.delete(id); reject(new Error('Panorama')); };
+      });
+      loads.set(id, loaded);
+      image.src = sourceUrl(id);
     }
-    ctx.putImageData(pixels, 0, 0);
-    return buffer;
+    return loads.get(id);
   }
 
   // A ray per screen pixel, rotated by pitch and yaw, then mapped to longitude and latitude.
@@ -96,8 +83,12 @@
     const ctx = canvas.getContext('2d');
     let texture, w, h;
     upload = img => {
-      w=img.width; h=img.height;
-      texture=img.getContext('2d').getImageData(0,0,w,h).data;
+      w=img.naturalWidth; h=img.naturalHeight;
+      const buffer=document.createElement('canvas');
+      buffer.width=w;buffer.height=h;
+      const context=buffer.getContext('2d',{willReadFrequently:true});
+      context.drawImage(img,0,0);texture=context.getImageData(0,0,w,h).data;
+      buffer.width=buffer.height=1;
     };
     draw = () => {
       resize(Math.min(1,720/viewer.clientWidth));
@@ -126,7 +117,7 @@
   }
   const buttons=shots.map(([id,label],i)=>{
     const b=document.createElement('button'), img=new Image(), title=document.createElement('span');
-    b.type='button';b.className='scene-button';img.src=sourceUrl(id);img.alt='';img.loading='lazy';
+    b.type='button';b.className='scene-button';img.src='assets/360/thumb-'+id+'.jpg';img.alt='';img.loading='lazy';
     title.textContent=label;b.append(img,title);b.onclick=()=>select(i);byId('scenes').append(b);return b;
   });
   let generation=0;
@@ -136,16 +127,15 @@
     buttons.forEach((b,i)=>{b.classList.toggle('active',selected===i);b.setAttribute('aria-pressed',String(i===selected));});
     byId('sceneLabel').textContent='Cargando…';
     const link=byId('panoDownload');link.hidden=true;
-    const image=new Image();image.src=sourceUrl(id);
     try{
-      await image.decode();if(request!==generation)return;
-      const graded=prepare(image,id!=='0046');
-      upload(graded);ready=true;reset();
-      graded.toBlob(blob=>{
-        if(request!==generation||!blob)return;
-        if(link.hasAttribute('href'))URL.revokeObjectURL(link.href);
-        link.href=URL.createObjectURL(blob);link.download='Bahia-Pacifica-'+id+'-360.jpg';link.hidden=false;
-      },'image/jpeg',0.97);
+      const image=await loadScene(id);
+      if(request!==generation)return;
+      upload(image);
+      ready=true;
+      reset();
+      link.href=sourceUrl(id);
+      link.download='Bahia-Pacifica-'+id+'-360.jpg';
+      link.hidden=false;
       byId('sceneLabel').textContent=label;
     }catch{if(request===generation)byId('sceneLabel').textContent='Error al cargar. Vuelve a elegir esta vista.';}
   }
@@ -187,5 +177,7 @@
     e.preventDefault();paint();
   });
   new ResizeObserver(paint).observe(viewer);
-  select(0);
+  select(0).then(() => {
+    for(const [id] of shots.slice(1)) loadScene(id).catch(() => {});
+  });
 })();
