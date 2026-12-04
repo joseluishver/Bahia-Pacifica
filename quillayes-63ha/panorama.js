@@ -119,41 +119,8 @@
     b.type='button';b.className='scene-button';img.src='assets/thumb-'+id+'.jpg';img.alt='';img.loading='lazy';
     title.textContent=label;b.append(img,title);b.onclick=()=>select(i);byId('scenes').append(b);return b;
   });
-  let currentPhoto;
-  function applyTrace() {
-    const show = byId('trace').checked && selected === 0;
-    if (!show) {
-      upload(currentPhoto);
-    } else {
-      const overlay = document.createElement('canvas');
-      overlay.width = currentPhoto.naturalWidth;
-      overlay.height = currentPhoto.naturalHeight;
-      const ctx = overlay.getContext('2d');
-      ctx.drawImage(currentPhoto, 0, 0);
-      ctx.scale(overlay.width / 1024, overlay.height / 512);
-      ctx.beginPath();
-      ctx.moveTo(470, 335);
-      ctx.bezierCurveTo(507, 324, 529, 319, 546, 320);
-      ctx.bezierCurveTo(570, 339, 597, 343, 623, 341);
-      ctx.bezierCurveTo(645, 339, 684, 343, 725, 330);
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = 'rgba(32,47,29,.75)';
-      ctx.stroke();
-      ctx.setLineDash([5, 3]);
-      ctx.lineWidth = 1.5;
-      ctx.strokeStyle = '#f7e6af';
-      ctx.stroke();
-      upload(overlay);
-      yaw = 0.55;
-      pitch = -0.45;
-    }
-    paint();
-  }
-  byId('trace').onchange = applyTrace;
   let generation=0;
   async function select(index){
-    byId("traceControl").hidden=true;
-    byId("trace").checked=false;
     selected=(index+shots.length)%shots.length;
     const request=++generation,[id,label]=shots[selected];
     buttons.forEach((b,i)=>{b.classList.toggle('active',selected===i);b.setAttribute('aria-pressed',String(i===selected));});
@@ -162,8 +129,6 @@
     try{
       const image=await loadScene(id);
       if(request!==generation)return;
-      currentPhoto=image;
-      byId("traceControl").hidden=selected!==0;
       upload(image);
       ready=true;
       reset();
